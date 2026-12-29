@@ -88,7 +88,7 @@ function renderPart(part) {
     if (!isObject(item)) continue;
     if (item.type === "tool_calls" || item.type === "tool_result") continue;
     if (TEXT_TYPES.has(item.type)) {
-      // Agent 模式下 show_type=mc_tool_result* 的 text 是云端工具输出，不作为最终回答正文。
+      // show_type=mc_tool_result* 的 text 是云端工具输出，不作为最终回答正文。
       if (!toolDisplay) addText(String(item.text ?? item.code ?? item.content ?? ""));
     } else if (THINK_TYPES.has(item.type)) {
       reasoning += String(item.think ?? item.content ?? item.text ?? "");

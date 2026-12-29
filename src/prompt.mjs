@@ -1,7 +1,6 @@
 // 把 OpenAI Chat Completions 请求映射成清言网页的单轮对话提示词。
 
 import {
-  CHAT_SPEC,
   DEFAULT_ASSISTANT_ID,
   EFFORT_KEYS,
   MAX_TOOL_PROMPT_CHARS,
@@ -291,21 +290,10 @@ function clampEffort(key, efforts) {
   }, efforts[0]);
 }
 
-export function isAgentMode(spec) {
-  return spec?.mode === "chat_agent" || spec?.mode === "engine_agent";
-}
-
-/**
- * 把请求里的思考档位映射成清言 meta_data.reasoning_effort：
- * - 普通网页对话 / 深度研究（legacy assistant 接口）："" / thinking / deep_thinking
- * - Agent 任务/AgentMore/引擎（agent-api / engine 接口）：low / high / max
- */
+/** 思考档位 low / high / max → 清言 meta_data.reasoning_effort 的 "" / thinking / deep_thinking。 */
 export function reasoningEffortFor(input, spec) {
   const resolved = spec ?? specForModel(input?.model);
-  if (resolved?.chatMode === "deep_research") return undefined;
-  const key = clampEffort(requestedEffort(input), allowedEfforts(resolved));
-  if (isAgentMode(resolved)) return key;
-  return WEB_EFFORT_FOR[key] ?? "";
+  return WEB_EFFORT_FOR[clampEffort(requestedEffort(input), allowedEfforts(resolved))] ?? "";
 }
 
 export function buildPrompt(input, spec) {
@@ -350,43 +338,20 @@ export function mapChatRequest(input, spec) {
   const prompt = buildPrompt(body, resolved);
   const effort = reasoningEffortFor(body, resolved);
 
-  if (isAgentMode(resolved)) {
-    // 新版清言 Agent 通用流（/agent-api/chat/stream 与 /mainchat-api/engine/stream）
-    const meta = {
-      cogview: { rm_label_watermark: false },
-      is_test: false,
-      input_question_type: "xxxx",
-      channel: "",
-      chat_mode: resolved.mode,
-      reasoning_effort: effort ?? "high",
-      ...(resolved.selectedModel ? { selected_model: resolved.selectedModel } : {}),
-      is_networking: resolved.networking !== false,
-      platform: "pc",
-      mcp_list: [],
-    };
-    return {
-      assistant_id: DEFAULT_ASSISTANT_ID,
-      conversation_id: "",
-      chat_type: "user_chat",
-      messages: [{ role: "user", content: [{ type: "text", text: prompt }] }],
-      meta_data: meta,
-    };
-  }
-
   const meta = {
     channel: "",
     draft_id: "",
-    chat_mode: resolved.chatMode || "",
-    is_networking: resolved.networking === true,
+    chat_mode: "",
+    is_networking: false,
     quote_log_id: "",
     platform: "pc",
     if_plus_model: true,
     input_question_type: "xxxx",
     is_test: false,
     cogview: { rm_label_watermark: false },
+    selected_model: resolved.id,
+    reasoning_effort: effort,
   };
-  if (resolved.selectedModel) meta.selected_model = resolved.selectedModel;
-  if (effort !== undefined) meta.reasoning_effort = effort;
 
   return {
     assistant_id: DEFAULT_ASSISTANT_ID,

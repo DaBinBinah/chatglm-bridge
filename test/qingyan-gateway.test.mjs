@@ -197,7 +197,7 @@ test("loader 非流式请求返回标准 chat.completion，并清理临时会话
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "你好" }], stream: false }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "你好" }], stream: false }),
   });
   assert.equal(response.status, 200);
   const payload = await response.json();
@@ -206,7 +206,7 @@ test("loader 非流式请求返回标准 chat.completion，并清理临时会话
   assert.equal(payload.choices[0].message.reasoning_content, "推理");
   assert.equal(payload.choices[0].finish_reason, "stop");
   assert.equal(payload.usage.prompt_tokens > 0, true);
-  assert.equal(payload.model, "chat");
+  assert.equal(payload.model, "glm-5.3-flash");
 
   const chatCall = seen.find((item) => item.url.endsWith("/backend-api/assistant/stream"));
   assert.equal(chatCall.url, `${BASE}/chatglm/backend-api/assistant/stream`);
@@ -221,7 +221,7 @@ test("loader 非流式请求返回标准 chat.completion，并清理临时会话
   assert.equal(chatCall.body.conversation_id, "");
   assert.equal(chatCall.body.messages.length, 1);
   assert.equal(chatCall.body.meta_data.reasoning_effort, "thinking");
-  assert.equal("selected_model" in chatCall.body.meta_data, false);
+  assert.equal(chatCall.body.meta_data.selected_model, "glm-5.3-flash");
 
   await new Promise((resolve) => setTimeout(resolve, 20));
   const deleteCall = seen.find((item) => item.url.endsWith("/conversation/bulk_delete"));
@@ -241,7 +241,7 @@ test("关闭 auto_delete_conversations 后不删除临时会话", async () => {
   const { loader } = await makeQingyanLoader(fetchImpl, testAuth(), { autoDeleteConversations: false });
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(response.status, 200);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -299,7 +299,7 @@ test("工具调用在流式与非流式下都转换为 OpenAI tool_calls", async
   const { loader } = await makeQingyanLoader(async () => sseResponse(toolFrames), testAuth());
   const streamRes = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "读文件" }], tools, stream: true }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "读文件" }], tools, stream: true }),
   });
   const streamText = await streamRes.text();
   assert.match(streamText, /"tool_calls"/);
@@ -312,7 +312,7 @@ test("工具调用在流式与非流式下都转换为 OpenAI tool_calls", async
 
   const nonStreamRes = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "读文件" }], tools }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "读文件" }], tools }),
   });
   const payload = await nonStreamRes.json();
   assert.equal(payload.choices[0].finish_reason, "tool_calls");
@@ -329,7 +329,7 @@ test("流在结束帧前中断时返回 SSE 错误帧，不伪造 finish_reason 
   const { loader } = await makeQingyanLoader(async () => sseResponse(truncatedFrames), testAuth());
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "你好" }], stream: true }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "你好" }], stream: true }),
   });
   const text = await response.text();
   assert.match(text, /"code":"stream_truncated"/);
@@ -338,7 +338,7 @@ test("流在结束帧前中断时返回 SSE 错误帧，不伪造 finish_reason 
 
   const nonStream = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "你好" }], stream: false }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "你好" }], stream: false }),
   });
   assert.equal(nonStream.status, 502);
   assert.equal((await nonStream.json()).error.code, "stream_truncated");
@@ -351,7 +351,7 @@ test("上游风控 40012 映射 429 kept；403 映射 502；网络失败 502；�
   );
   const riskRes = await risky.loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(riskRes.status, 429);
   assert.equal(riskRes.headers.get("x-magpie-sign-in"), "kept");
@@ -361,7 +361,7 @@ test("上游风控 40012 映射 429 kept；403 映射 502；网络失败 502；�
   const forbidden = await makeQingyanLoader(async () => jsonResponse({ status: 0, message: "forbidden" }, 403), testAuth());
   const forbiddenRes = await forbidden.loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(forbiddenRes.status, 502);
   assert.equal(forbiddenRes.headers.get("x-magpie-sign-in"), null);
@@ -371,7 +371,7 @@ test("上游风控 40012 映射 429 kept；403 映射 502；网络失败 502；�
   }, testAuth());
   const brokenRes = await broken.loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(brokenRes.status, 502);
   assert.equal((await brokenRes.json()).error.code, "upstream_unreachable");
@@ -379,7 +379,7 @@ test("上游风控 40012 映射 429 kept；403 映射 502；网络失败 502；�
   const notSse = await makeQingyanLoader(async () => jsonResponse({ status: 0, result: {} }), testAuth());
   const notSseRes = await notSse.loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(notSseRes.status, 502);
   assert.equal((await notSseRes.json()).error.code, "invalid_content_type");
@@ -390,7 +390,7 @@ test("上游风控 40012 映射 429 kept；403 映射 502；网络失败 502；�
   );
   const htmlRes = await html.loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(htmlRes.status, 502);
   assert.match((await htmlRes.json()).error.message, /WAF|验证/);
@@ -402,7 +402,7 @@ test("loader 支持 GET /models、拒绝不支持的端点与非法 JSON 请求�
   assert.equal(models.status, 200);
   const list = await models.json();
   assert.equal(list.object, "list");
-  assert.equal(list.data.some((model) => model.id === "chat"), true);
+  assert.equal(list.data.some((model) => model.id === "glm-5.4"), true);
 
   const notFound = await loader.fetch(`${BASE}/v1/embeddings`, { method: "POST", body: "{}" });
   assert.equal(notFound.status, 404);
@@ -424,7 +424,7 @@ test("上游 HTTP 200 业务认证码 40102/40103 返回裸 401 交给 loader �
   );
   const response = await envelope.loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   // 首次 200 信封 40103 → 裸 401 → loader 续期被拒（40012）→ expired
   assert.equal(response.status, 401);
@@ -434,7 +434,7 @@ test("上游 HTTP 200 业务认证码 40102/40103 返回裸 401 交给 loader �
   const bare = await makeQingyanLoader(async () => jsonResponse({ status: 40103, message: "user needs login" }, 200), noRefresh);
   const res = await bare.loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(res.status, 401);
   assert.equal(res.headers.get("x-magpie-sign-in"), "expired");
@@ -458,7 +458,7 @@ test("流式响应在取消时保留 AbortError，不吞掉取消信号", async 
   const { loader } = await makeQingyanLoader(fetchImpl, testAuth());
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }], stream: true }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }], stream: true }),
     signal: controller.signal,
   });
   controller.abort();

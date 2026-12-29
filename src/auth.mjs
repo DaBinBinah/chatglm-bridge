@@ -244,44 +244,6 @@ export async function fetchUserInfo(accessToken, options = {}) {
   });
 }
 
-export async function fetchAvailableModelsV2(accessToken, options = {}) {
-  return requestEnvelope(ENDPOINTS.modelsV2, {
-    method: "GET",
-    token: accessToken,
-    signal: options.signal,
-    fetchImpl: options.fetchImpl,
-    deviceId: options.deviceId,
-    cookieJar: options.cookieJar,
-    cookies: {
-      accessToken,
-      refreshToken: options.refreshToken,
-      userId: options.userId ?? options.uid,
-    },
-    baseURL: options.baseURL,
-    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    now: options.now,
-  });
-}
-
-export async function fetchAvailableModelsV1(accessToken, options = {}) {
-  return requestEnvelope(ENDPOINTS.modelsV1, {
-    method: "GET",
-    token: accessToken,
-    signal: options.signal,
-    fetchImpl: options.fetchImpl,
-    deviceId: options.deviceId,
-    cookieJar: options.cookieJar,
-    cookies: {
-      accessToken,
-      refreshToken: options.refreshToken,
-      userId: options.userId ?? options.uid,
-    },
-    baseURL: options.baseURL,
-    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    now: options.now,
-  });
-}
-
 export function planLabel(info) {
   const member = isObject(info?.member_info) ? info.member_info : null;
   if (!member) return "";

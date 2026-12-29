@@ -53,8 +53,6 @@ function startMockQingyan() {
     calls: [],
     lastChat: null,
     lastDelete: null,
-    lastAgentChat: null,
-    lastAgentDelete: null,
   };
 
   function issue(deviceId) {
@@ -108,37 +106,6 @@ function startMockQingyan() {
       });
     }
 
-    if (pathname === "/chatglm/agent-api/operation/detail") {
-      if (headers.authorization !== `Bearer ${state.access}`) {
-        return sendJson(res, { status: 40102, message: "unauthorized", result: null }, 401);
-      }
-      if (url.searchParams.get("tag") !== "available_models_v2") {
-        return sendJson(res, { status: 40004, message: "bad tag", result: null }, 400);
-      }
-      return sendJson(res, {
-        status: 0,
-        result: {
-          main_chat: {
-            default: { vip: "glm-5.3" },
-            models: [
-              {
-                display_name: "GLM-5.3",
-                selected_model: "glm-5.3",
-                reasoning_efforts: [{ effort: "", display_name: "快速" }, { effort: "thinking" }, { effort: "deep_thinking" }],
-              },
-              {
-                display_name: "GLM-5.4",
-                selected_model: "glm-5.4",
-                description: "旗舰模型",
-                reasoning_efforts: [{ effort: "", display_name: "快速" }, { effort: "thinking" }, { effort: "deep_thinking" }],
-              },
-            ],
-          },
-          coding_plan: { models: [{ display_name: "GLM-9", selected_model: "glm-9" }] },
-        },
-      });
-    }
-
     if (pathname === "/chatglm/backend-api/assistant/stream") {
       if (headers.authorization !== `Bearer ${state.access}`) {
         return sendJson(res, { status: 40103, message: "user needs login", result: null }, 401);
@@ -169,34 +136,6 @@ function startMockQingyan() {
           parts: [{ logic_id: "p1", status: "finish", content: [...(thinking ? [{ type: "think", think: "思考完毕" }] : []), { type: "text", text: answer }] }],
         },
       ]);
-    }
-
-    if (pathname === "/chatglm/agent-api/chat/stream") {
-      if (headers.authorization !== `Bearer ${state.access}`) {
-        return sendJson(res, { status: 40103, message: "user needs login" }, 401);
-      }
-      const payload = JSON.parse(body);
-      state.lastAgentChat = payload;
-      const answer = "Agent 集成回答：" + payload.meta_data.selected_model;
-      return sendSse(res, [
-        {
-          status: "init",
-          conversation_id: "conv-agent-integration",
-          meta_data: { if_increase_push: true },
-          parts: [{ logic_id: "pa", status: "init", content: [{ type: "text", text: answer.slice(0, 4) }] }],
-        },
-        {
-          status: "finish",
-          conversation_id: "conv-agent-integration",
-          meta_data: { if_increase_push: false },
-          parts: [{ logic_id: "pa", status: "finish", content: [{ type: "text", text: answer }] }],
-        },
-      ]);
-    }
-
-    if (pathname === "/chatglm/agent-api/conversation/delete" && req.method === "DELETE") {
-      state.lastAgentDelete = JSON.parse(body);
-      return sendJson(res, { status: 0, result: null });
     }
 
     if (pathname === "/chatglm/mainchat-api/conversation/bulk_delete") {
@@ -237,14 +176,8 @@ test("清言网页版端到端：本地 HTTP 上游 → 粘贴登录 → 模型�
     const auth = { ...result, type: "oauth" };
 
     const models = await plugin.provider.models({ api: server.base }, { auth });
-    assert.deepEqual(Object.keys(models), [
-      "chat", "glm-5.3-flash", "glm-5.3", "deep",
-      "agent", "agent-glm-5.3-flash", "agent-glm-5.3",
-      "agentmore", "agentmore-glm-5.3-flash", "agentmore-glm-5.3",
-      "engine", "engine-glm-5.3-flash", "engine-glm-5.3",
-      "glm-5.4",
-    ]);
-    assert.equal(models["glm-5.4"].name, "GLM-5.4（清言网页）");
+    assert.deepEqual(Object.keys(models), ["glm-5.4", "glm-5.3", "glm-5.3-flash"]);
+    assert.equal(models["glm-5.4"].name, "GLM-5.4");
     assert.equal(models["glm-5.4"].api.url, server.base);
 
     const loader = await plugin.auth.loader(async () => auth);
@@ -290,7 +223,7 @@ test("清言网页版端到端：本地 HTTP 上游 → 粘贴登录 → 模型�
     const tool = await loader.fetch(`${server.base}/v1/chat/completions`, {
       method: "POST",
       body: JSON.stringify({
-        model: "chat",
+        model: "glm-5.3-flash",
         messages: [{ role: "user", content: "USE_TOOL 读文件" }],
         tools: [{ type: "function", function: { name: "read", parameters: { type: "object" } } }],
       }),
@@ -298,23 +231,6 @@ test("清言网页版端到端：本地 HTTP 上游 → 粘贴登录 → 模型�
     const toolPayload = await tool.json();
     assert.equal(toolPayload.choices[0].finish_reason, "tool_calls");
     assert.equal(toolPayload.choices[0].message.tool_calls[0].function.name, "read");
-
-    const agent = await loader.fetch(`${server.base}/v1/chat/completions`, {
-      method: "POST",
-      body: JSON.stringify({
-        model: "agent-glm-5.3",
-        messages: [{ role: "user", content: "帮我执行任务" }],
-        reasoning_effort: "max",
-      }),
-    });
-    const agentPayload = await agent.json();
-    assert.equal(agentPayload.choices[0].message.content, "Agent 集成回答：glm-5.3");
-    assert.equal(backend.state.lastAgentChat.meta_data.chat_mode, "chat_agent");
-    assert.equal(backend.state.lastAgentChat.meta_data.reasoning_effort, "max");
-    assert.equal(backend.state.lastAgentChat.meta_data.selected_model, "glm-5.3");
-    assert.equal(backend.state.lastAgentChat.meta_data.is_networking, true);
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    assert.deepEqual(backend.state.lastAgentDelete, { conversation_ids: ["conv-agent-integration"] });
 
     const usage = await plugin.auth.usage(async () => auth);
     assert.equal(usage.user, "集成测试用户");
@@ -337,7 +253,7 @@ test("清言网页版端到端：本地 HTTP 上游 → 粘贴登录 → 模型�
     backend.state.access = "changed-access-token-not-matching";
     const stale = await loader.fetch(`${server.base}/v1/chat/completions`, {
       method: "POST",
-      body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+      body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
     });
     // 401 → 刷新成功 → 重放（上游仍用新 access 校验通过）
     assert.equal(stale.status, 200);

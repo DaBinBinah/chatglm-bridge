@@ -9,9 +9,9 @@
 </p>
 <p align="center">👋 作者 <b>DaBin</b>，欢迎在 X（推特）关注我，第一时间获取插件更新，也欢迎交流和反馈！</p>
 
-**[智谱清言 chatglm.cn](https://chatglm.cn/) 反代插件**：把你的清言网页版账号接进 **Magpie**，在 OpenCode、Claude Code 等客户端里用 GLM-5.3 和 GLM-5.3-Flash。用的是网页版积分，不需要 API Key。
+**[智谱清言 chatglm.cn](https://chatglm.cn/) 反代插件**：把你的清言网页版账号接进 **Magpie**，在 OpenCode、Claude Code 等客户端里用 GLM-5.4、GLM-5.3 和 GLM-5.3-Flash。用的是网页版积分，不需要 API Key。
 
-> 早期版本（0.1.x），真实账号下的对话和工具调用还在验证中，遇到问题欢迎[提 issue](https://github.com/DaBinBinah/chatglm-bridge/issues)。
+> 2026-12-29 用真实账号实测：登录、积分卡片、三个模型的对话、流式和工具调用都正常。
 
 ## 怎么用（3 步）
 
@@ -25,12 +25,11 @@
 
 | 模型 | 说明 |
 |---|---|
-| `chat` | 由清言按账号自动选择 |
-| `glm-5.3`、`glm-5.3-flash` | 普通网页对话，可选快速 / 深度 / 极致三档思考 |
-| `deep` | 深度研究，会自己联网，不支持本地工具 |
-| `agent-*`、`agentmore-*`、`engine-*` | 清言云端任务和 Agent 模式，需要账号有积分 |
+| `glm-5.4` | 最新模型 |
+| `glm-5.3` | 上一代模型 |
+| `glm-5.3-flash` | 速度快，积分消耗较低 |
 
-登录后会读取你账号的实时模型列表。写代码请优先用 `glm-5.3` 或 `glm-5.3-flash`。
+三个都支持快速 / 深度 / 极致三档思考，与清言网页的模型菜单一致。
 
 ## 有什么
 
@@ -55,7 +54,7 @@
 
 ## English
 
-An **unofficial reverse proxy plugin for [chatglm.cn](https://chatglm.cn/)** (Zhipu Qingyan). Use GLM-5.3 and GLM-5.3-Flash in **Magpie** with your web account and its credits. No API key needed. Early version: chat and tool calls are still being verified with real accounts.
+An **unofficial reverse proxy plugin for [chatglm.cn](https://chatglm.cn/)** (Zhipu Qingyan). Use GLM-5.4, GLM-5.3 and GLM-5.3-Flash in **Magpie** with your web account and its credits. No API key needed. Sign-in, chat, streaming and tool calls were tested with a real account on 2026-12-29.
 
 1. **Install**: `magpie plugin add chatglm-bridge`
 2. **Sign in**: `magpie plugin login chatglm-bridge`, in the browser window it opens (recommended) or by pasting `chatglm_refresh_token`.

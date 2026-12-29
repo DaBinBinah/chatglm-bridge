@@ -248,7 +248,7 @@ test("loader 遇到 401 在账号锁内续期一次、保存轮换令牌并带�
   const loader = await plugin.auth.loader(async () => structuredClone(host.stored));
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "你好" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "你好" }] }),
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-magpie-sign-in"), "renewed");
@@ -288,7 +288,7 @@ test("令牌到期前主动续期，续期后成功响应标记 renewed；续期
   const loader = await plugin.auth.loader(async () => dueAuth);
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-magpie-sign-in"), "renewed");
@@ -304,7 +304,7 @@ test("令牌到期前主动续期，续期后成功响应标记 renewed；续期
   const rejectedLoader = await rejectedPlugin.auth.loader(async () => dueAuth);
   const rejected = await rejectedLoader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(rejected.status, 401);
   assert.equal(rejected.headers.get("x-magpie-sign-in"), "expired");
@@ -334,7 +334,7 @@ test("重放仍 401 标记 expired；刷新被拒标记 expired；无刷新令�
   const loader = await plugin.auth.loader(async () => structuredClone(host.stored));
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "你好" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "你好" }] }),
   });
   assert.equal(response.status, 401);
   assert.equal(response.headers.get("x-magpie-sign-in"), "expired");
@@ -346,7 +346,7 @@ test("重放仍 401 标记 expired；刷新被拒标记 expired；无刷新令�
   const loader2 = await plugin2.auth.loader(async () => noRefresh);
   const res2 = await loader2.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(res2.status, 401);
   assert.equal(res2.headers.get("x-magpie-sign-in"), "expired");
@@ -378,7 +378,7 @@ test("旧版宿主 auth.lock 不调用回调时仍能续期并保存（回退路
   const loader = await plugin.auth.loader(async () => structuredClone(host.stored));
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-magpie-sign-in"), "renewed");
@@ -481,91 +481,6 @@ test("usage 在访问令牌过期时续期重试，无法续期/访客账号标�
   assert.equal(anonymous.signIn, "expired");
 });
 
-test("provider.models 合并账号实时 main_chat 目录，且不丢弃内置模型", async () => {
-  const calls = [];
-  const plugin = await makeQingyan(async (url) => {
-    const target = new URL(String(url));
-    calls.push(`${target.pathname}${target.search}`);
-    return jsonResponse({
-      status: 0,
-      result: {
-        main_chat: {
-          default: { guest: "glm-5.3-flash", vip: "glm-5.3" },
-          models: [
-            { display_name: "GLM-5.3", selected_model: "glm-5.3", reasoning_efforts: [{ effort: "" }, { effort: "thinking" }, { effort: "deep_thinking" }] },
-            { display_name: "GLM-5.4", selected_model: "glm-5.4", reasoning_efforts: [{ effort: "" }, { effort: "thinking" }, { effort: "deep_thinking" }] },
-          ],
-        },
-        coding_plan: { models: [{ display_name: "GLM-9", selected_model: "glm-9" }] },
-      },
-    });
-  });
-  const models = await plugin.provider.models({ api: BASE }, { auth: oauthAuth("u20") });
-  assert.equal(models.chat.id, "chat");
-  assert.equal(models.deep.id, "deep");
-  assert.equal(models.chat.name, "清言网页 · 自动（积分）");
-  assert.equal(models["glm-5.3"].variants.low.reasoningEffort, "low");
-  assert.equal(models["glm-5.4"].name, "GLM-5.4（清言网页）");
-  assert.equal(models["glm-5.4"].api.id, "glm-5.4");
-  assert.equal(models["glm-5.4"].api.url, BASE);
-  assert.equal(models["glm-9"], undefined);
-  assert.equal(calls[0], "/chatglm/agent-api/operation/detail?tag=available_models_v2");
-});
-
-test("provider.models 实时目录失败时回退内置目录并标记 fellBack；认证失败抛出 expired", async () => {
-  const fallbackPlugin = await makeQingyan(async () => jsonResponse({ error: "boom" }, 500));
-  const fallback = await fallbackPlugin.provider.models({ api: BASE }, { auth: oauthAuth("u21") });
-  assert.equal(fallback[Symbol.for("magpie.fellBack")], true);
-  assert.match(fallback[Symbol.for("magpie.fellBackWhy")], /模型列表读取失败/);
-  assert.equal(fallback.chat.id, "chat");
-
-  const expiredPlugin = await makeQingyan(async () => jsonResponse({ status: 40102, message: "unauthorized" }, 401));
-  await assert.rejects(
-    () => expiredPlugin.provider.models({ api: BASE }, { auth: oauthAuth("u22") }),
-    (error) => error?.signIn === "expired",
-  );
-
-  const offPlugin = await makeQingyan(async () => {
-    throw new Error("should not be called");
-  }, { useLiveModels: false });
-  const off = await offPlugin.provider.models({ api: BASE }, { auth: oauthAuth("u23") });
-  assert.deepEqual(Object.keys(off), ["chat", "glm-5.3-flash", "glm-5.3", "deep", "agent", "agent-glm-5.3-flash", "agent-glm-5.3", "agentmore", "agentmore-glm-5.3-flash", "agentmore-glm-5.3", "engine", "engine-glm-5.3-flash", "engine-glm-5.3"]);
-  assert.equal(off[Symbol.for("magpie.fellBack")], undefined);
-
-  const noAuth = await (await makeQingyan(async () => {
-    throw new Error("no");
-  })).provider.models({ api: BASE }, { auth: undefined });
-  assert.equal(noAuth.chat.id, "chat");
-});
-
-test("provider.models 在访问令牌 401 时先续期再重试", async () => {
-  const oldPair = tokens("u24");
-  const newPair = tokens("u24", { accessExp: 7200 });
-  const host = hostClient(oauthAuth("u24", { access: oldPair.access, refresh: oldPair.refresh }));
-  let modelCalls = 0;
-  const plugin = await ChatGLMBridgePlugin(
-    { client: host.client },
-    {
-      baseURL: BASE,
-      fetchImpl: async (url) => {
-        const path = new URL(String(url)).pathname;
-        if (path.endsWith("/user/refresh")) {
-          return jsonResponse({ status: 0, result: { access_token: newPair.access, refresh_token: newPair.refresh, user_id: "u24", is_guest: false } });
-        }
-        modelCalls += 1;
-        if (modelCalls === 1) return jsonResponse({ status: 40102, message: "expired" }, 401);
-        return jsonResponse({
-          status: 0,
-          result: { main_chat: { models: [{ display_name: "GLM-5.5", selected_model: "glm-5.5", reasoning_efforts: [{ effort: "low" }, { effort: "high" }, { effort: "max" }] }] } },
-        });
-      },
-    },
-  );
-  const models = await plugin.provider.models({ api: BASE }, { auth: structuredClone(host.stored) });
-  assert.equal(models["glm-5.5"].name, "GLM-5.5（清言网页）");
-  assert.equal(modelCalls, 2);
-});
-
 test("每日签到：成功领取积分、已签到、访客不适用与登录失效", async () => {
   let seen;
   const plugin = await makeQingyan(async (url, init) => {
@@ -659,7 +574,7 @@ test("浏览器登录：忽略访客 Cookie，等待真实账号令牌后完成�
   const loader = await plugin.auth.loader(async () => ({ ...result, type: "oauth" }));
   const response = await loader.fetch(`${BASE}/v1/chat/completions`, {
     method: "POST",
-    body: JSON.stringify({ model: "chat", messages: [{ role: "user", content: "hi" }] }),
+    body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
   });
   assert.equal(response.status, 200);
   const sentCookies = q.parseCookieHeader(chatHeaders[0].get("cookie"));
@@ -795,6 +710,6 @@ test("harvestBrowserCookies：只使用非访客令牌，超时会带上访客�
 test("auth.options 声明与 package.json 默认开关一致", async () => {
   const plugin = await makeQingyan(async () => jsonResponse({}));
   const options = plugin.auth.options;
-  assert.deepEqual(options.map((item) => item.key), ["use_live_models", "auto_delete_conversations"]);
+  assert.deepEqual(options.map((item) => item.key), ["auto_delete_conversations"]);
   assert.equal(options.every((item) => item.default === true && typeof item.label === "string"), true);
 });

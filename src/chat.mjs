@@ -8,7 +8,7 @@ import {
 import { isAbort, isObject, jsonResponse, jwtPayload, sanitizeMessage, sseData } from "./common.mjs";
 import { envelopeError, envelopeFailed, QingyanError, responsePayload, requestEnvelope } from "./http.mjs";
 import { modelCatalog, specForModel } from "./models.mjs";
-import { isAgentMode, mapChatRequest } from "./prompt.mjs";
+import { mapChatRequest } from "./prompt.mjs";
 import { normalizeDeviceId, resolveDeviceId, webHeaders } from "./sign.mjs";
 import { collectChat, completionId, openAIStream, splitToolEnvelope, streamChatEvents, usageOf } from "./stream.mjs";
 
@@ -100,24 +100,6 @@ export async function deleteConversation(conversationId, active, ctx = {}) {
     refreshToken: active?.refresh,
     userId: ctx.userId ?? active?.uid,
   };
-  if (ctx.agent) {
-    try {
-      await requestEnvelope(ENDPOINTS.agentConversationDelete, {
-        method: "DELETE",
-        token: active?.access,
-        body: { conversation_ids: [conversationId] },
-        fetchImpl: ctx.fetchImpl,
-        deviceId: ctx.deviceId,
-        cookieJar: ctx.cookieJar,
-        cookies,
-        baseURL: ctx.baseURL,
-        timeoutMs: 10_000,
-      });
-      return true;
-    } catch {
-      // Agent 会话删除失败时回退通用 bulk_delete，尽力清理。
-    }
-  }
   try {
     await requestEnvelope(ENDPOINTS.deleteConversations, {
       method: "POST",
@@ -160,15 +142,9 @@ export async function upstreamChat(input, ctx = {}) {
     cookie: cookies,
     contentType: "application/json;charset=UTF-8",
   });
-  const streamPath =
-    spec.mode === "chat_agent"
-      ? ENDPOINTS.agentChatStream
-      : spec.mode === "engine_agent"
-        ? ENDPOINTS.agentEngineStream
-        : ENDPOINTS.chatStream;
   let response;
   try {
-    response = await fetchImpl(`${baseURL}${streamPath}`, {
+    response = await fetchImpl(`${baseURL}${ENDPOINTS.chatStream}`, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -332,7 +308,6 @@ export async function sendChat(input, init, auth, ctx = {}) {
     prompt: upstream.prompt,
     signal,
   });
-  const agentConversation = isAgentMode(upstream.spec);
   const cleanup = (conversationId) => {
     if (!conversationId || autoDeleteConversations === false) return;
     void deleteConversation(conversationId, auth, {
@@ -341,7 +316,6 @@ export async function sendChat(input, init, auth, ctx = {}) {
       deviceId,
       cookieJar,
       userId,
-      agent: agentConversation,
     }).catch(() => {});
   };
 

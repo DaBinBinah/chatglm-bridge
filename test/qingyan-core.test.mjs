@@ -29,17 +29,12 @@ test("config 注册 chatglm-bridge 网页版供应商并保留用户配置", asy
   assert.equal(provider.npm, "@ai-sdk/openai-compatible");
   assert.equal(provider.api, BASE);
   assert.equal(provider.website, "https://chatglm.cn/");
-  assert.deepEqual(Object.keys(provider.models), ["chat", "glm-5.3-flash", "glm-5.3", "deep", "agent", "agent-glm-5.3-flash", "agent-glm-5.3", "agentmore", "agentmore-glm-5.3-flash", "agentmore-glm-5.3", "engine", "engine-glm-5.3-flash", "engine-glm-5.3"]);
-  assert.equal(provider.models.agent.mode, undefined);
-  assert.equal(provider.models.agent.tool_call, true);
-  assert.equal(provider.models["agent-glm-5.3"].tool_call, true);
-  assert.equal(provider.models.engine.tool_call, true);
-  assert.equal(provider.models.chat.tool_call, true);
-  assert.equal(provider.models.deep.tool_call, false);
-  assert.deepEqual(provider.models.chat.capabilities.interleaved, { field: "reasoning_content" });
-  assert.deepEqual(provider.models.chat.variants.high, { reasoningEffort: "high" });
-  assert.deepEqual(provider.models.chat.reasoning_options, [{ type: "effort", values: ["low", "high", "max"] }]);
-  assert.equal(provider.models.chat.limit.context, 128_000);
+  assert.deepEqual(Object.keys(provider.models), ["glm-5.4", "glm-5.3", "glm-5.3-flash"]);
+  assert.equal(provider.models["glm-5.4"].tool_call, true);
+  assert.deepEqual(provider.models["glm-5.4"].capabilities.interleaved, { field: "reasoning_content" });
+  assert.deepEqual(provider.models["glm-5.4"].variants.high, { reasoningEffort: "high" });
+  assert.deepEqual(provider.models["glm-5.4"].reasoning_options, [{ type: "effort", values: ["low", "high", "max"] }]);
+  assert.equal(provider.models["glm-5.4"].limit.context, 128_000);
 
   const mine = { name: "我的清言", models: {} };
   const kept = { provider: { [ID]: mine } };
@@ -321,106 +316,6 @@ test("usageFromUserInfo：left_score 单位就是积分（不除以 100），并
   assert.equal(q.planLabel({}), "");
 });
 
-test("模型解析：v2 只取 main_chat 场景，思考档位归一为 low/high/max", () => {
-  const v2 = {
-    main_chat: {
-      default: { guest: "glm-5.3-flash", vip: "glm-5.3" },
-      models: [
-        {
-          display_name: "GLM-5.3",
-          selected_model: "glm-5.3",
-          description: "",
-          reasoning_efforts: [
-            { effort: "", display_name: "快速" },
-            { effort: "thinking", display_name: "深度" },
-            { effort: "deep_thinking", display_name: "极致" },
-          ],
-        },
-        {
-          display_name: "GLM-5.3-Flash",
-          selected_model: "glm-5.3-flash",
-          am_description: "积分消耗大幅降低",
-          reasoning_efforts: [
-            { effort: "", display_name: "快速" },
-            { effort: "thinking", display_name: "深度" },
-          ],
-        },
-        { display_name: "Hidden", selected_model: "glm-hidden", chat_switch: false },
-        { display_name: "No id", selected_model: "" },
-      ],
-    },
-    coding_plan: {
-      models: [
-        {
-          display_name: "GLM-5.4",
-          selected_model: "glm-5.4",
-          reasoning_efforts: [{ effort: "low" }, { effort: "high" }, { effort: "max" }],
-        },
-      ],
-    },
-    agentmore: {
-      models: [{ display_name: "GLM-99", selected_model: "glm-99", reasoning_efforts: [{ effort: "max" }] }],
-    },
-  };
-  const live = q.liveModelsFromV2(v2);
-  assert.deepEqual(Object.keys(live).sort(), ["glm-5.3", "glm-5.3-flash"]);
-  assert.equal(live["glm-5.3"].selectedModel, "glm-5.3");
-  assert.deepEqual(live["glm-5.3"].efforts, ["low", "high", "max"]);
-  assert.deepEqual(live["glm-5.3-flash"].efforts, ["low", "high"]);
-  assert.match(live["glm-5.3-flash"].description, /积分消耗大幅降低/);
-  assert.deepEqual(q.liveModelsFromV2({ coding_plan: v2.coding_plan }), {});
-
-  const v1 = q.liveModelsFromV1({
-    models: [
-      {
-        display_name: "GLM-5.4",
-        selected_model: "glm-5.4",
-        reasoning_efforts: [
-          { am_effort: "low", effort: "" },
-          { am_effort: "high", effort: "thinking" },
-          { am_effort: "max", effort: "deep_thinking" },
-        ],
-      },
-      { display_name: "Off", selected_model: "glm-off", chat_switch: false },
-    ],
-  });
-  assert.deepEqual(Object.keys(v1), ["glm-5.4"]);
-  assert.deepEqual(v1["glm-5.4"].efforts, ["low", "high", "max"]);
-});
-
-test("模型合并保留内置 chat/deep、实时更新同名模型思考档位、追加账号独有模型", () => {
-  const live = {
-    "glm-5.3": { ...MODEL_SPECS[2], selectedModel: "glm-5.3", efforts: ["low", "high"] },
-    "glm-5.3-flash": { ...MODEL_SPECS[1], selectedModel: "glm-5.3-flash", efforts: ["low", "high", "max"] },
-    "glm-5.4": { ...MODEL_SPECS[0], id: "glm-5.4", name: "GLM-5.4（清言网页）", selectedModel: "glm-5.4", efforts: ["low", "high", "max"] },
-    deep: { ...MODEL_SPECS[0], id: "deep", name: "覆盖 deep", selectedModel: "deep" },
-    chat: { ...MODEL_SPECS[0], id: "chat", name: "覆盖 chat", selectedModel: "chat" },
-  };
-  const merged = q.mergeModelSpecs(MODEL_SPECS, live);
-  assert.deepEqual(merged.map((spec) => spec.id), [
-    "chat", "glm-5.3-flash", "glm-5.3", "deep",
-    "agent", "agent-glm-5.3-flash", "agent-glm-5.3",
-    "agentmore", "agentmore-glm-5.3-flash", "agentmore-glm-5.3",
-    "engine", "engine-glm-5.3-flash", "engine-glm-5.3",
-    "glm-5.4",
-  ]);
-  assert.deepEqual(merged.find((spec) => spec.id === "glm-5.3").efforts, ["low", "high"]);
-  assert.notEqual(merged.find((spec) => spec.id === "chat").name, "覆盖 chat");
-  assert.notEqual(merged.find((spec) => spec.id === "deep").name, "覆盖 deep");
-  assert.equal(merged.find((spec) => spec.id === "glm-5.4").name, "GLM-5.4（清言网页）");
-
-  const providerModels = q.providerModelsFromSpecs(merged, BASE);
-  assert.equal(providerModels["glm-5.3"].api.id, "glm-5.3");
-  assert.equal(providerModels["glm-5.3"].api.url, BASE);
-  assert.equal(providerModels["glm-5.3"].capabilities.toolcall, true);
-  assert.equal(providerModels.deep.capabilities.toolcall, false);
-  assert.equal(providerModels.chat.capabilities.interleaved.field, "reasoning_content");
-
-  assert.equal(q.specForModel("chatglm-bridge/glm-5.3").selectedModel, "glm-5.3");
-  assert.equal(q.specForModel("chat").selectedModel, "");
-  assert.equal(q.specForModel("glm-5.4").selectedModel, "glm-5.4");
-});
-
 test("对话转写保留多轮上下文、工具调用过程与工具结果", () => {
   const transcript = q.renderTranscript([
     { role: "system", content: "遵守规则。" },
@@ -485,8 +380,8 @@ test("mapChatRequest：工具提示词、JSON 输出约束、max_tokens/stop、�
   assert.equal(body.meta_data.reasoning_effort, "deep_thinking");
   assert.equal(body.meta_data.is_networking, false);
 
-  const auto = q.mapChatRequest({ model: "chat", messages: [{ role: "user", content: "你好" }] });
-  assert.equal("selected_model" in auto.meta_data, false);
+  const auto = q.mapChatRequest({ model: "glm-5.3-flash", messages: [{ role: "user", content: "你好" }] });
+  assert.equal(auto.meta_data.selected_model, "glm-5.3-flash");
   assert.equal(auto.meta_data.reasoning_effort, "thinking");
   const fast = q.mapChatRequest({ model: "glm-5.3", messages: [{ role: "user", content: "你好" }], reasoning_effort: "low" });
   assert.equal(fast.meta_data.selected_model, "glm-5.3");
@@ -506,31 +401,17 @@ test("思考档位按模型可用的 efforts 收敛（例如只支持 high/max �
   assert.equal(max.meta_data.reasoning_effort, "thinking");
 });
 
-test("deep 模型使用 deep_research 模式、关闭工具提示词、不发送 reasoning_effort", () => {
-  const body = q.mapChatRequest({
-    model: "deep",
-    messages: [{ role: "user", content: "查一下最近的新闻" }],
-    tools: [{ type: "function", function: { name: "read", parameters: {} } }],
-    reasoning_effort: "max",
-  });
-  assert.equal(body.meta_data.chat_mode, "deep_research");
-  assert.equal(body.meta_data.is_networking, true);
-  assert.equal("reasoning_effort" in body.meta_data, false);
-  assert.equal("selected_model" in body.meta_data, false);
-  assert.doesNotMatch(body.messages[0].content[0].text, /\[function_calls\]/);
-});
-
 test("tool_choice=none 不注入工具协议；required 要求至少调用一个工具", () => {
   const tools = [{ type: "function", function: { name: "read", description: "读", parameters: { type: "object" } } }];
-  const none = q.mapChatRequest({ model: "chat", messages: [{ role: "user", content: "hi" }], tools, tool_choice: "none" });
+  const none = q.mapChatRequest({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }], tools, tool_choice: "none" });
   assert.doesNotMatch(none.messages[0].content[0].text, /工具调用协议/);
-  const required = q.mapChatRequest({ model: "chat", messages: [{ role: "user", content: "hi" }], tools, tool_choice: "required" });
+  const required = q.mapChatRequest({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }], tools, tool_choice: "required" });
   assert.match(required.messages[0].content[0].text, /本轮必须调用至少一个工具/);
 });
 
 test("空消息请求被拒绝为 400 empty_messages", () => {
   assert.throws(
-    () => q.mapChatRequest({ model: "chat", messages: [] }),
+    () => q.mapChatRequest({ model: "glm-5.3-flash", messages: [] }),
     (error) => error instanceof q.QingyanError && error.status === 400 && error.code === "empty_messages",
   );
 });
@@ -540,4 +421,16 @@ test("nextBeijingMidnight 返回下一个北京时间 0 点", () => {
   assert.equal(q.nextBeijingMidnight(now), Date.parse("2026-12-23T00:00:00+08:00"));
   const late = Date.parse("2026-12-22T23:59:59+08:00");
   assert.equal(q.nextBeijingMidnight(late), Date.parse("2026-12-23T00:00:00+08:00"));
+});
+
+test("只有三个模型；其他模型名直接报 404，不会被清言悄悄换成别的模型", () => {
+  const models = q.providerModelsFromSpecs(MODEL_SPECS, BASE);
+  assert.deepEqual(Object.keys(models), ["glm-5.4", "glm-5.3", "glm-5.3-flash"]);
+  assert.deepEqual(Object.values(models).map((m) => m.name), ["GLM-5.4", "GLM-5.3", "GLM-5.3-Flash"]);
+  assert.equal(models["glm-5.4"].api.url, BASE);
+  assert.equal(q.specForModel("chatglm-bridge/glm-5.3").id, "glm-5.3");
+  assert.equal(q.specForModel("").id, "glm-5.3-flash");
+  for (const id of ["glm-4.6", "chat", "agent-glm-5.3", "deep"]) {
+    assert.throws(() => q.specForModel(id), (error) => error.status === 404 && error.code === "model_not_found");
+  }
 });

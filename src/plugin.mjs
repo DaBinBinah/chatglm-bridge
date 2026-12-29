@@ -41,8 +41,6 @@ import {
 import {
   claimDailyScore,
   credentialsFromInput,
-  fetchAvailableModelsV1,
-  fetchAvailableModelsV2,
   fetchUserInfo,
   nextBeijingMidnight,
   planLabel,
@@ -63,15 +61,8 @@ import {
 import { errorResponse, sendChat } from "./chat.mjs";
 import { QingyanError } from "./http.mjs";
 import {
-  applyLiveDefaults,
-  liveCatalogFromV2,
-  liveModelsFromV1,
-  liveModelsFromV2,
-  mergeModelSpecs,
   providerModelsFromSpecs,
   modelCatalog,
-  providerModel,
-  specForModel,
 } from "./models.mjs";
 import { isGuestToken, newDeviceId, normalizeDeviceId, resolveDeviceId } from "./sign.mjs";
 
@@ -81,11 +72,10 @@ const OPTION_ALIASES = {
   browserPath: ["browserPath", "browser_path"],
   browserLoginTimeoutMs: ["browserLoginTimeoutMs", "browser_login_timeout_ms"],
   browserPollMs: ["browserPollMs", "browser_poll_ms"],
-  useLiveModels: ["useLiveModels", "use_live_models"],
   autoDeleteConversations: ["autoDeleteConversations", "auto_delete_conversations"],
 };
 
-const TOGGLE_KEYS = ["use_live_models", "auto_delete_conversations"];
+const TOGGLE_KEYS = ["auto_delete_conversations"];
 
 export function normalizeQingyanOptions(raw = {}) {
   const baseURL = normalizeBaseURL(
@@ -123,7 +113,6 @@ export function normalizeQingyanOptions(raw = {}) {
     browserPath,
     browserLoginTimeoutMs,
     browserPollMs,
-    useLiveModels: bool("useLiveModels", DEFAULT_OPTIONS.useLiveModels),
     autoDeleteConversations: bool("autoDeleteConversations", DEFAULT_OPTIONS.autoDeleteConversations),
   };
 }
@@ -215,7 +204,6 @@ export function createPlugin(explicitOptions, input) {
       return fallback;
     };
     return {
-      useLiveModels: bool(["useLiveModels", "use_live_models"], options.useLiveModels),
       autoDeleteConversations: bool(
         ["autoDeleteConversations", "auto_delete_conversations"],
         options.autoDeleteConversations,
@@ -658,12 +646,6 @@ export function createPlugin(explicitOptions, input) {
       rotating: true,
       options: [
         {
-          key: "use_live_models",
-          label: "实时读取账号模型目录",
-          description: "登录后按账号实际可用的清言网页模型（main_chat）合并到模型列表",
-          default: DEFAULT_OPTIONS.useLiveModels,
-        },
-        {
           key: "auto_delete_conversations",
           label: "自动删除临时会话",
           description: "每次对话结束后删除清言网页上创建的临时会话",
@@ -903,92 +885,14 @@ export function createPlugin(explicitOptions, input) {
 
     provider: {
       id: ID,
-      async models(provider, context = {}) {
+      async models(provider) {
         let modelBaseURL = baseURL;
         try {
           modelBaseURL = normalizeBaseURL(provider?.api ?? baseURL, "清言网页地址", baseURL);
         } catch {
-          modelBaseURL = baseURL;
+          // 地址不合法时用默认地址。
         }
-        const toggles = liveToggles();
-        const staticModels = () => providerModelsFromSpecs(MODEL_SPECS, modelBaseURL);
-        const auth = context?.auth ?? context;
-        if (!toggles.useLiveModels || auth?.type !== "oauth" || (!auth.access && !auth.refresh)) {
-          return staticModels();
-        }
-        const cookieJar = jarFor(auth);
-        const signal = context?.signal;
-        let active = latestAuth(auth);
-        let didRenew = active.access !== auth.access || active.refresh !== auth.refresh;
-        if (didRenew) await saveAuth(active);
-        const opts = (current) => ({
-          fetchImpl,
-          baseURL: modelBaseURL,
-          signal,
-          deviceId: authDeviceIdRaw(current) || undefined,
-          cookieJar,
-          refreshToken: current.refresh,
-          userId: authUserId(current),
-          timeoutMs: options.timeoutMs,
-        });
-        const fallback = (reason) => {
-          const models = staticModels();
-          models[Symbol.for("magpie.fellBack")] = true;
-          models[Symbol.for("magpie.fellBackWhy")] =
-            `清言模型列表读取失败：${sanitizeMessage(reason, [auth.access, auth.refresh], 260)}`;
-          return models;
-        };
-        const readLive = async (current) => {
-          const v2 = await fetchAvailableModelsV2(current.access, opts(current));
-          const parsed = liveCatalogFromV2(v2);
-          if (Object.keys(parsed.specs).length) return parsed;
-          try {
-            const v1 = await fetchAvailableModelsV1(current.access, opts(current));
-            const main = liveModelsFromV1(v1);
-            return {
-              main,
-              specs: main,
-              collections: { agent: {}, agentmore: {}, engine: {} },
-              defaults: {},
-            };
-          } catch (error) {
-            if (error instanceof QingyanError && error.kind === "auth") throw error;
-            return { main: {}, specs: {}, collections: {}, defaults: {} };
-          }
-        };
-
-        try {
-          if (active.refresh && authDue(active)) {
-            active = await refreshForRequest(async () => auth, active, cookieJar, signal);
-            didRenew = true;
-          }
-          if (!active.access) {
-            const models = staticModels();
-            return models;
-          }
-          let live;
-          try {
-            live = await readLive(active);
-          } catch (error) {
-            if (error instanceof QingyanError && error.kind === "auth" && active.refresh) {
-              active = await refreshForRequest(async () => auth, active, cookieJar, signal);
-              live = await readLive(active);
-              didRenew = true;
-            } else {
-              throw error;
-            }
-          }
-          if (!live || Object.keys(live.specs ?? {}).length === 0) return staticModels();
-          const merged = applyLiveDefaults(mergeModelSpecs(MODEL_SPECS, live.specs), live);
-          return providerModelsFromSpecs(merged, modelBaseURL);
-        } catch (error) {
-          if (error instanceof QingyanError && error.kind === "auth") {
-            error.signIn = "expired";
-            throw error;
-          }
-          if (error?.signIn === "expired") throw error;
-          return fallback(error?.message ?? error);
-        }
+        return providerModelsFromSpecs(MODEL_SPECS, modelBaseURL);
       },
     },
   };
