@@ -11,7 +11,7 @@
 
 **[智谱清言 chatglm.cn](https://chatglm.cn/) 反代插件**：把你的清言网页版账号接进 **Magpie**，在 OpenCode、Claude Code 等客户端里用 GLM-5.4、GLM-5.3 和 GLM-5.3-Flash。用的是网页版积分，不需要 API Key。
 
-> 2026-12-29 用真实账号实测：登录、积分卡片、三个模型的对话、流式和工具调用都正常。
+> 2026-12-29 用真实账号实测：登录、积分卡片、三个模型的对话都正常；流式和工具调用只测了 GLM-5.3-Flash，也正常。
 
 ## 怎么用（3 步）
 
@@ -54,7 +54,7 @@
 
 ## English
 
-An **unofficial reverse proxy plugin for [chatglm.cn](https://chatglm.cn/)** (Zhipu Qingyan). Use GLM-5.4, GLM-5.3 and GLM-5.3-Flash in **Magpie** with your web account and its credits. No API key needed. Sign-in, chat, streaming and tool calls were tested with a real account on 2026-12-29.
+An **unofficial reverse proxy plugin for [chatglm.cn](https://chatglm.cn/)** (Zhipu Qingyan). Use GLM-5.4, GLM-5.3 and GLM-5.3-Flash in **Magpie** with your web account and its credits. No API key needed. Sign-in and chat with all three models were tested with a real account on 2026-12-29; streaming and tool calls were tested on GLM-5.3-Flash only.
 
 1. **Install**: `magpie plugin add chatglm-bridge`
 2. **Sign in**: `magpie plugin login chatglm-bridge`, in the browser window it opens (recommended) or by pasting `chatglm_refresh_token`.
